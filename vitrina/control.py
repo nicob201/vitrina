@@ -86,8 +86,11 @@ def start(cmd: list[str], folder: Path, timeout: float = 10.0) -> int:
     return 1
 
 
-def stop(folder: Path, timeout: float = 10.0) -> int:
-    """Stop the running server wherever it was started; kill it if it doesn't stop in time."""
+def stop(folder: Path, timeout: float = 20.0) -> int:
+    """Stop the running server wherever it was started; kill it if it doesn't stop in time.
+
+    The timeout has to outlast the slowest cleanup in app.main (about 17 s, when adb hangs).
+    """
     pid = running_pid(folder)
     if pid is None:
         print("vitrina isn't running.")
