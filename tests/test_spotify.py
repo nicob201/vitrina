@@ -171,9 +171,12 @@ class SpotifyTest(unittest.TestCase):
         self.spotify.read()
         self.assertAlmostEqual(self.spotify.now(wait=0)["position"], 65.3)
 
-    def test_an_old_reading_is_not_shown(self):
+    def test_a_reading_lasts_until_the_phone_asks_again(self):
+        # With another panel on screen it asks every 30 s, and a slow cover can miss that request's wait.
         self.spotify.read()
-        self.time[0] += 15.1
+        self.time[0] += 31
+        self.assertEqual(self.spotify.now(wait=0)["name"], "Monster")
+        self.time[0] += 14.1
         self.assertIsNone(self.spotify.now(wait=0))
 
     def test_a_failure_hides_the_panel_and_is_logged_once(self):

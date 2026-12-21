@@ -97,8 +97,9 @@ entrada y sale solo (probado). Si muere, se vuelve a abrir en la lectura siguien
 
 **Se lee solo cuando el celu pregunta.** No hay reloj propio. Cada pedido con clave a `/api/state` (el celu ya lo
 hace unas 5 veces por minuto) o a `/api/spotify` (cada 2 s, solo con el panel en pantalla) despierta a un único hilo
-lector y espera el resultado **hasta 1 s**. Si no llega, usa el último dato si tiene menos de 15 s; si es más viejo,
-es como si no sonara nada. Así, un Spotify trabado o un permiso sin contestar nunca frenan a la página.
+lector y espera el resultado **hasta 1 s**. Si no llega, usa el último dato si tiene menos de 45 s; si es más viejo,
+es como si no sonara nada. (Eran 15 s, pero fuera del panel el celu consulta cada 30 s: con una tapa lenta, el panel
+salía de la rotación con la música sonando.) Así, un Spotify trabado o un permiso sin contestar nunca frenan a la página.
 
 **La tapa.** La baja el hilo lector cuando cambia su dirección, y el tema nuevo se publica junto con ella. Queda en
 memoria solo la actual. Condiciones: `https`, servidor `i.scdn.co`, hasta 5 MB, 3 s de espera, y que los primeros
@@ -166,7 +167,7 @@ No hay textos nuevos para traducir: el panel solo muestra datos.
 
 - Sonando, en pausa, cerrado, sin instalar y sin permiso: qué se publica en cada caso.
 - `track` se pide solo cuando cambia el id, y la tapa se baja solo cuando cambia su dirección.
-- Con el lector trabado, un pedido vuelve en 1 s, y un dato de más de 15 s no se muestra.
+- Con el lector trabado, un pedido vuelve en 1 s, y un dato de más de 45 s no se muestra.
 - Si el proceso muere, la lectura siguiente lo abre de nuevo. Un error repetido se anota una sola vez.
 - La tapa se rechaza si es de otro servidor, sin `https`, muy grande o no es una imagen.
 - Rutas: 401 sin clave, 404 con la opción apagada, `no-store`, y 404 para un código de tapa viejo.

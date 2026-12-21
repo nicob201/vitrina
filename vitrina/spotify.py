@@ -40,7 +40,9 @@ OSASCRIPT = ["/usr/bin/osascript", "-l", "JavaScript", "-e", SCRIPT]
 _NOT_ALLOWED = -1743  # errAEEventNotPermitted
 
 WAIT = 1.0  # seconds a request waits for a new reading
-STALE = 15.0  # older than this, a reading no longer counts
+# Older than this, a reading no longer counts. It must outlast the 30 s between the phone's /api/state requests:
+# while a slow cover downloads, the previous song keeps the panel in the rotation.
+STALE = 45.0
 _TEXT_LIMIT = 300
 
 _COVER_HOST = "i.scdn.co"
