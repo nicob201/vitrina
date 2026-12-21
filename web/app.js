@@ -304,8 +304,9 @@ async function fetchSong() {
 // Everything changes together, once the new cover is decoded.
 async function showSong(next) {
   const arrived = performance.now();
-  if (!song || next.cover !== song.cover) next.covered = await loadCover(next.cover);
-  else next.covered = song.covered;
+  // A cover that failed is tried again with the next song: a whole album shares its address.
+  const same = song && next.cover === song.cover && (song.covered || next.id === song.id);
+  next.covered = same ? song.covered : await loadCover(next.cover);
   const renamed = !song || next.name !== song.name || next.covered !== song.covered;
   song = next;
   songAt = arrived;

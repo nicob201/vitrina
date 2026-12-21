@@ -190,6 +190,7 @@ class Spotify:
             self._image = self._download(art)
             self._failing.discard("Spotify cover")
         except Exception as e:
+            self._art = ""  # the album's next song has the same address: try again then
             self._report("Spotify cover", e)
 
     def _report(self, what: str, error: Exception) -> None:

@@ -195,8 +195,17 @@ class SpotifyTest(unittest.TestCase):
         self.spotify.read()
         body = self.spotify.now(wait=0)
         self.assertEqual((body["name"], body["cover"]), ("Monster", None))
-        self.assertEqual(self.download.call_count, 1)  # it doesn't insist until the cover changes
+        self.assertEqual(self.download.call_count, 1)  # it doesn't insist during the same song
         self.assertEqual(self.logs, ["Spotify cover: offline"])
+
+    def test_a_cover_that_failed_is_tried_again_with_the_next_song_of_the_album(self):
+        self.download.side_effect = OSError("offline")
+        self.spotify.read()
+        self.download.side_effect = None
+        self.answers = {"now": dict(NOW, id="B"), "track": dict(TRACK, id="B")}
+        self.spotify.read()
+        self.assertEqual(self.spotify.now(wait=0)["cover"], f"/api/spotify/cover/{CODE}")
+        self.assertEqual(self.spotify.cover(CODE), (JPEG, "image/jpeg"))
 
     def test_the_previous_cover_stays_until_the_next_song_is_ready(self):
         self.spotify.read()
