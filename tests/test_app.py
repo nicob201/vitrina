@@ -253,6 +253,17 @@ class PortTest(unittest.TestCase):
         self.assertFalse(thread.is_alive(), "server kept running after the long sleep")
         return result["code"], out.getvalue(), release, photos
 
+    def request(self, port, path, key="k" * 43):
+        ctx = ssl.create_default_context(cafile=str(self.secrets / "cert.pem"))
+        ctx.check_hostname = False
+        conn = http.client.HTTPSConnection("127.0.0.1", port, timeout=5, context=ctx)
+        try:
+            conn.request("GET", path, headers={"Authorization": f"Bearer {key}"})
+            resp = conn.getresponse()
+            return resp.status, resp.read()
+        finally:
+            conn.close()
+
     def test_long_sleep_stops_and_releases_everything(self):
         port = self.free_port()
         code, out, release, _ = self.serve_until_long_sleep({"port": port, "wifi": False})
@@ -286,19 +297,53 @@ class PortTest(unittest.TestCase):
         port = self.free_port()
 
         def ask():
-            ctx = ssl.create_default_context(cafile=str(self.secrets / "cert.pem"))
-            ctx.check_hostname = False
             for path, key, status in (("/api/state", "k" * 43, 200), ("/api/metrics", "k" * 43, 200),
                                       ("/api/metrics", "wrong", 401)):
-                conn = http.client.HTTPSConnection("127.0.0.1", port, timeout=5, context=ctx)
-                conn.request("GET", path, headers={"Authorization": f"Bearer {key}"})
-                self.assertEqual(conn.getresponse().status, status, path)
-                conn.close()
+                self.assertEqual(self.request(port, path, key)[0], status, path)
 
         with mock.patch("vitrina.app.Metrics", return_value=metrics):
             code, *_ = self.serve_until_long_sleep({"port": port, "wifi": False, "mac": True}, during=ask)
         self.assertEqual(code, 0)
         self.assertEqual(metrics.seen.call_count, 2)  # the request without the key doesn't count
+
+    def test_spotify_panel_outside_macos_is_reported(self):
+        with mock.patch("vitrina.app.sys.platform", "linux"), mock.patch("vitrina.app.Helper") as helper:
+            code, out, *_ = self.serve_until_long_sleep({"port": self.free_port(), "wifi": False, "spotify": True})
+        self.assertEqual(code, 0)
+        self.assertIn("The Spotify panel only works on macOS.", out)
+        helper.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS only")
+    def test_spotify_is_asked_only_by_requests_with_the_key(self):
+        helper = mock.Mock()
+        helper.ask.return_value = {"state": "playing", "id": "A", "position": 1, "name": "Monster", "artist": "",
+                                   "duration": 9000, "art": ""}
+        port = self.free_port()
+
+        def during():
+            self.assertEqual(self.request(port, "/api/spotify", key="wrong")[0], 401)
+            helper.ask.assert_not_called()
+            self.assertIn("spotify", json.loads(self.request(port, "/api/state")[1])["panels"])
+            self.assertEqual(json.loads(self.request(port, "/api/spotify")[1])["name"], "Monster")
+            helper.ask.return_value = {"state": "paused"}
+            self.assertEqual(json.loads(self.request(port, "/api/spotify")[1]), {"playing": False})
+            self.assertNotIn("spotify", json.loads(self.request(port, "/api/state")[1])["panels"])
+
+        with mock.patch("vitrina.app.Helper", return_value=helper):
+            code, out, *_ = self.serve_until_long_sleep({"port": port, "wifi": False, "spotify": True}, during=during)
+        self.assertEqual(code, 0)
+        self.assertNotIn("Monster", out)
+
+    def test_spotify_turned_off_is_never_asked(self):
+        port = self.free_port()
+
+        def during():
+            for path in ("/api/spotify", "/api/spotify/cover/" + "a" * 16):
+                self.assertEqual(self.request(port, path)[0], 404, path)
+
+        with mock.patch("vitrina.app.Helper") as helper:
+            self.serve_until_long_sleep({"port": port, "wifi": False}, during=during)
+        helper.assert_not_called()
 
     def test_someone_elses_adb_is_left_running(self):
         # Android Studio or a debugging session opened adb's daemon before vitrina: only undo the reverse.

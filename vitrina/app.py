@@ -18,6 +18,7 @@ from .loops import run_every
 from .metrics import INTERVAL, SLOW, Metrics, read_all
 from .pairing import SECRETS_DIR, PairingError, pair, read_secret
 from .photos import PhotoLibrary
+from .spotify import Helper, Spotify, download_cover
 from .state import Store, build_state
 from .weather import forecast_url, geocode_url, parse_forecast, parse_place
 
@@ -89,9 +90,18 @@ def main(argv: list[str] | None = None, root: Path = ROOT, secrets_dir: Path = S
             metrics = Metrics(lambda: read_all(macstats.READERS, log, failing), macstats.ram_total())
             mac_name = macstats.computer_name()
 
+    spotify = None
+    if cfg.spotify:
+        if sys.platform != "darwin":
+            log("The Spotify panel only works on macOS.")
+        else:
+            spotify = Spotify(Helper().ask, download_cover, log)
+
     def get_state(accept_language: str | None, link: str) -> dict:
         if metrics is not None:
             metrics.seen()  # every keyed request: the phone is there, keep reading
+        if spotify is not None:
+            store.set("spotify", spotify.now() is not None)
         lang = pick_language(cfg.language, accept_language)
         return build_state(store, cfg, lang, link, datetime.now().astimezone(), photos.count())
 
@@ -101,6 +111,12 @@ def main(argv: list[str] | None = None, root: Path = ROOT, secrets_dir: Path = S
         metrics.seen()
         return metrics.body()
 
+    def get_spotify() -> dict | None:
+        return None if spotify is None else spotify.now() or {"playing": False}
+
+    def get_cover(code: str) -> tuple[bytes, str] | None:
+        return None if spotify is None else spotify.cover(code)
+
     # Bind first: if the port is taken, say so before anything else starts.
     # macOS lets us bind 0.0.0.0 next to another app's 127.0.0.1 on the same port, so check that too.
     in_use = f'Port {cfg.port} is already in use. Change "port" in config.json.'
@@ -109,7 +125,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT, secrets_dir: Path = S
         return 1
     try:
         server = make_server("0.0.0.0" if cfg.wifi else "127.0.0.1", cfg.port, root / "web", get_state, photos.path,
-                             tls=tls, secret=secret, get_metrics=get_metrics)
+                             tls=tls, secret=secret, get_metrics=get_metrics, get_spotify=get_spotify,
+                             get_cover=get_cover)
     except OSError as e:
         log(in_use if e.errno in _PORT_IN_USE else f"Can't use port {cfg.port}: {e.strerror or e}")
         return 1
@@ -117,6 +134,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT, secrets_dir: Path = S
     stop = threading.Event()
     own_adb = not adb.daemon_running()  # if the server opens adb's daemon, it closes it when it stops
     cable = _start_sources(cfg, store, photos, stop, metrics, mac_name)
+    if spotify is not None:
+        spotify.start()
 
     def on_long_sleep() -> None:
         # The Mac may wake on another network (a café): don't come back listening there.
