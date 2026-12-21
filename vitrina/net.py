@@ -17,10 +17,15 @@ class _KeepTokenHome(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_KeepTokenHome)
 
 
-def fetch(url: str, headers: dict[str, str] | None = None, timeout: float = 15) -> bytes:
+def fetch(url: str, headers: dict[str, str] | None = None, timeout: float = 15, limit: int | None = None) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "vitrina", **(headers or {})})
     with _opener.open(request, timeout=timeout) as response:
-        return response.read()
+        if limit is None:
+            return response.read()
+        body = response.read(limit + 1)
+        if len(body) > limit:
+            raise ValueError("response too large")
+        return body
 
 
 def fetch_json(url: str, headers: dict[str, str] | None = None):

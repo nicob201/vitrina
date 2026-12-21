@@ -57,5 +57,25 @@ class RedirectTest(unittest.TestCase):
         self.assertEqual(self.seen, [None])
 
 
+class LimitTest(unittest.TestCase):
+    def test_limit(self):
+        class Hundred(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"x" * 100)
+
+            def log_message(self, *args):
+                pass
+
+        server = serve(Hundred)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_address[1]}/"
+        self.assertEqual(len(fetch(url, limit=100)), 100)
+        with self.assertRaisesRegex(ValueError, "too large"):
+            fetch(url, limit=99)
+
+
 if __name__ == "__main__":
     unittest.main()
