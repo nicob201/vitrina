@@ -15,6 +15,7 @@ from pathlib import Path
 
 DEFAULT_SITE_URL = "https://vitrina.nicolasboscasso.workers.dev"
 PHOTOS = ["bariloche.jpg", "estrellas.jpg", "lago-vertical.jpg"]
+COVER = "cover.jpg"  # of the song in demo-shim.js
 SHIM_TAG = '<script src="demo-shim.js"></script>'
 APP_TAG = '<script src="app.js"></script>'
 TEXT_SUFFIXES = {".html", ".js", ".css", ".json", ".svg", ".tsv"}
@@ -65,8 +66,11 @@ def demo_state(repo: Path, lang: str, now: datetime) -> dict:
         "week": {"pct": 51.0, "resets_at": now + timedelta(days=3, hours=5)},
     })
     store.set("mac", {"name": "Mi Mac" if lang == "es" else "My Mac"})
-    state = build_state(store, Config(github_user="demo", claude=True, mac=True), lang, "wifi", now, len(PHOTOS))
-    # The shim recomputes "github" and "claude" in the browser, and answers /api/metrics; the rest is final.
+    store.set("spotify", True)
+    config = Config(github_user="demo", claude=True, mac=True, spotify=True)
+    state = build_state(store, config, lang, "wifi", now, len(PHOTOS))
+    # The shim recomputes "github" and "claude" in the browser, and answers /api/metrics and /api/spotify;
+    # the rest is final.
     state["photos"] = ["photos/" + name for name in PHOTOS]
     return state
 
@@ -87,7 +91,7 @@ def build(repo: Path, out: Path, site_url: str = DEFAULT_SITE_URL) -> None:
     shutil.copytree(repo / "web", demo)
     shutil.copy(site / "demo-shim.js", demo / "demo-shim.js")
     (demo / "photos").mkdir()
-    for name in PHOTOS:
+    for name in [*PHOTOS, COVER]:
         shutil.copy(site / "demo-photos" / name, demo / "photos" / name)
     (demo / "index.html").write_text(app_html.replace(APP_TAG, SHIM_TAG + APP_TAG), encoding="utf-8")
 

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from vitrina.i18n import STRINGS
 from vitrina.metrics import INTERVAL, WINDOW, Metrics
+from vitrina.spotify import Spotify
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("website_build", ROOT / "website" / "build.py")
@@ -79,10 +80,10 @@ class WebsiteBuildTest(unittest.TestCase):
         self.assertEqual(days[-1].date, today)
         self.assertEqual((days[10].level, days[10].count), tuple(pairs[10]))
 
-    def test_demo_state_has_five_panels_and_real_strings(self):
+    def test_demo_state_has_six_panels_and_real_strings(self):
         for lang in ("es", "en"):
             state = wb.demo_state(ROOT, lang, NOW)
-            self.assertEqual(state["panels"], ["clock", "github", "claude", "mac", "photos"])
+            self.assertEqual(state["panels"], ["clock", "github", "claude", "mac", "spotify", "photos"])
             self.assertEqual(state["mac"], {"name": {"es": "Mi Mac", "en": "My Mac"}[lang]})
             self.assertEqual(state["strings"], STRINGS[lang])
             self.assertEqual(state["lang"], lang)
@@ -100,7 +101,7 @@ class WebsiteBuildTest(unittest.TestCase):
             "index.html", "demo/index.html", "demo/app.js", "demo/styles.css", "demo/weather-icons.svg",
             "demo/fonts/big-shoulders-display.woff2", "demo/demo-shim.js", "demo/state.es.json",
             "demo/state.en.json", "demo/demo-days.json", "demo/photos/bariloche.jpg",
-            "demo/photos/estrellas.jpg", "demo/photos/lago-vertical.jpg",
+            "demo/photos/estrellas.jpg", "demo/photos/lago-vertical.jpg", "demo/photos/cover.jpg",
         ):
             self.assertTrue((out / rel).is_file(), rel)
         for rel in ("build.py", "demo-shim.js", "demo-photos"):
@@ -220,7 +221,7 @@ class WebsiteBuildTest(unittest.TestCase):
     def test_demo_iframes_are_not_tab_stops(self):
         html, _ = self.page()
         tags = re.findall(r"<iframe\b[^>]*>", html)
-        self.assertEqual(len(tags), 6)
+        self.assertEqual(len(tags), 7)
         for tag in tags:
             self.assertIn('tabindex="-1"', tag)
 
@@ -257,20 +258,40 @@ class WebsiteBuildTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0, f"{path.name}\n{r.stderr}")
 
 
-    @unittest.skipUnless(shutil.which("node"), "node is not installed")
-    def test_demo_metrics_look_like_the_real_ones(self):
-        # Runs the shim as the browser would and compares it with what the Mac itself answers.
+    def ask_shim(self, path, lang="es"):
+        """Runs the shim as the browser would, so its answer can be compared with the Mac's own."""
         script = (
             "globalThis.window = { fetch: () => { throw new Error('went to the network'); } };"
             "window.parent = window;"
-            "globalThis.location = new URL('https://example.test/demo/?panel=mac');"
+            "globalThis.Image = class { decode() { return Promise.resolve(); } };"
+            "globalThis.location = new URL('https://example.test/demo/?lang=' + process.argv[3]);"
             "require(process.argv[1]);"
-            "window.fetch('/api/metrics').then((r) => r.json()).then((m) => console.log(JSON.stringify(m)));"
+            "window.fetch(process.argv[2]).then((r) => r.json()).then((m) => console.log(JSON.stringify(m)));"
         )
-        r = subprocess.run(["node", "-e", script, str(ROOT / "website" / "demo-shim.js")],
+        r = subprocess.run(["node", "-e", script, str(ROOT / "website" / "demo-shim.js"), path, lang],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        demo = json.loads(r.stdout)
+        return json.loads(r.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_demo_song_looks_like_the_real_one(self):
+        playing = {"state": "playing", "id": "A", "position": 1, "name": "x", "artist": "x", "duration": 9000, "art": "x"}
+        spotify = Spotify(lambda order: playing, lambda url: (b"", "image/jpeg"), print)
+        spotify.read()
+        real = spotify.now(wait=0)
+        _, out = self.build()
+        songs = [self.ask_shim("/api/spotify", lang) for lang in ("es", "en")]
+        for demo in songs:
+            self.assertEqual({k: type(v) for k, v in demo.items() if k not in ("duration", "position")},
+                             {k: type(v) for k, v in real.items() if k not in ("duration", "position")})
+            self.assertEqual(demo.keys(), real.keys())
+            self.assertTrue(0 <= demo["position"] < demo["duration"], demo)
+            self.assertTrue((out / "demo" / demo["cover"]).is_file(), demo["cover"])
+            self.assertEqual((demo["name"], demo["artist"]), ("Radioactive", "Imagine Dragons"))
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_demo_metrics_look_like_the_real_ones(self):
+        demo = self.ask_shim("/api/metrics")
 
         raw = {"cpu": (1, 1, 1, 1), "gpu": 1, "ram": 1, "net": {"en0": (1, 1)}}
         real = Metrics(lambda: raw, ram_total=2, clock=lambda: 1000.0)

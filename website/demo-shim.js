@@ -1,5 +1,6 @@
 // Injected into dist/demo/index.html before app.js. The demo is the real page (web/), but there is no server:
-// this answers /api/state and /api/metrics in the browser, with sample data that is always relative to the visitor's "now".
+// this answers /api/state, /api/metrics and /api/spotify in the browser, with sample data that is always relative
+// to the visitor's "now".
 (() => {
   const DAY = 86400000;
   const HOUR = 3600000;
@@ -130,12 +131,33 @@
     };
   }
 
+  // The shape of vitrina/spotify.py::Spotify.now, with a song that starts over when it ends.
+  // The cover is our own drawing: the real one is copyrighted, and this repo and the site are public.
+  let coverReady = null;
+  async function demoSong() {
+    const cover = 'photos/cover.jpg';
+    // The page gives a cover 2 s, plenty at home but not on a slow visit: answer once it's downloaded.
+    if (!coverReady) coverReady = Object.assign(new Image(), { src: cover }).decode().catch(() => {});
+    await coverReady;
+    const duration = 187;
+    return json({
+      playing: true,
+      id: 'demo',
+      name: 'Radioactive',
+      artist: 'Imagine Dragons',
+      duration,
+      position: (62 + (Date.now() - t0) / 1000) % duration,
+      cover,
+    });
+  }
+
   const json = (body) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 
   window.fetch = (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input.url, location.href);
     if (url.pathname === '/api/state') return demoState();
     if (url.pathname === '/api/metrics') return Promise.resolve(json(demoMetrics(Date.now())));
+    if (url.pathname === '/api/spotify') return demoSong();
     return realFetch(input, init);
   };
 })();
