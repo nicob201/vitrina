@@ -277,6 +277,135 @@ function spark(svg, samples, lines, max, end) {
   }
 }
 
+// ---------- spotify ----------
+// The Mac asks Spotify only when the phone asks: every 2 s, and only while this panel is on screen.
+const SONG_MS = 2000;
+const SONG_LIMIT_MS = 2000; // for the song and for its cover: a slow answer must not hold the rotation up
+const TITLE_MAX_VH = 28.3;
+const TITLE_ROOM_VH = 37.9; // what the artist, the bar and the times leave free
+const TITLE_MIN_PX = 34;
+let songTimer = null;
+let songBusy = false;
+let song = null; // the one on screen
+let songAt = 0;  // when its position arrived
+
+async function fetchSong() {
+  const ctl = new AbortController();
+  const timeout = setTimeout(() => ctl.abort(), SONG_LIMIT_MS);
+  try {
+    const res = await fetch('/api/spotify', { cache: 'no-store', signal: ctl.signal });
+    if (!res.ok) throw new Error(res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+// Everything changes together, once the new cover is decoded.
+async function showSong(next) {
+  const arrived = performance.now();
+  // A cover that failed is tried again with the next song: a whole album shares its address.
+  const same = song && next.cover === song.cover && (song.covered || next.id === song.id);
+  next.covered = same ? song.covered : await loadCover(next.cover);
+  const renamed = !song || next.name !== song.name || next.covered !== song.covered;
+  song = next;
+  songAt = arrived;
+  $('spotify').classList.toggle('nocover', !song.covered);
+  $('sp-artist').textContent = song.artist;
+  $('sp-artist').hidden = !song.artist;
+  $('sp-bar').hidden = $('sp-times').hidden = song.duration === null;
+  if (renamed) {
+    $('sp-title').textContent = song.name;
+    fitTitle();
+  }
+  songTick();
+}
+
+async function loadCover(url) {
+  if (!url) return false;
+  const images = [$('sp-glow'), $('sp-art')];
+  for (const img of images) img.src = url;
+  const late = wait(SONG_LIMIT_MS).then(() => { throw new Error('cover too slow'); });
+  try {
+    await Promise.race([Promise.all(images.map((img) => img.decode())), late]);
+    return true;
+  } catch (e) {
+    return false; // the panel has a design without it
+  }
+}
+
+// The biggest size that fits in two lines; at the smallest one, the rest is cut with an ellipsis.
+function fitTitle() {
+  const title = $('sp-title');
+  const vh = window.innerHeight / 100;
+  title.classList.remove('clip'); // it hides the lines we need to count
+  for (let size = Math.round(TITLE_MAX_VH * vh); ; size -= 2) {
+    title.style.fontSize = `${Math.max(size, TITLE_MIN_PX)}px`;
+    if (size <= TITLE_MIN_PX) break;
+    const height = title.offsetHeight - size * 0.12; // without the padding for descenders
+    if (height <= Math.min(TITLE_ROOM_VH * vh, size * 0.95 * 2 + 1) && title.scrollWidth <= title.clientWidth) break;
+  }
+  title.classList.add('clip');
+}
+window.addEventListener('resize', fitTitle);
+document.fonts.addEventListener('loadingdone', fitTitle); // measured with another font, it wouldn't fit
+
+function songTime(seconds) {
+  const s = Math.floor(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor(s / 60) % 60;
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+// The phone moves the bar between answers.
+function songTick() {
+  if (!song || song.duration === null) return;
+  const at = Math.min(song.position + (performance.now() - songAt) / 1000, song.duration);
+  $('sp-at').textContent = songTime(at);
+  $('sp-total').textContent = songTime(song.duration);
+  $('sp-fill').style.setProperty('--v', `${(at / song.duration) * 100}%`);
+}
+
+async function prepareSpotify() {
+  try {
+    const next = await fetchSong();
+    if (!next.playing) return false;
+    await showSong(next);
+    return true;
+  } catch (e) {
+    return false; // it skips its turn
+  }
+}
+
+function startSpotify() {
+  if (songTimer) return; // show('spotify') runs again on every /api/state: never a second timer
+  songTimer = setInterval(pollSong, SONG_MS);
+}
+
+function stopSpotify() {
+  clearInterval(songTimer);
+  songTimer = null;
+}
+
+async function pollSong() {
+  if (songBusy) return;
+  songBusy = true;
+  try {
+    const next = await fetchSong();
+    if (current !== 'spotify') return;
+    if (next.playing) {
+      await showSong(next);
+    } else {
+      state.panels = state.panels.filter((p) => p !== 'spotify'); // the next /api/state brings it back
+      setPanels(state.panels);
+    }
+  } catch (e) {
+    // keep the last song on screen, like the rest of the page
+  } finally {
+    songBusy = false;
+  }
+}
+
 // ---------- photos ----------
 let photoIndex = -1;
 let photoReady = null;
@@ -309,30 +438,41 @@ function render() {
 }
 
 // ---------- rotation ----------
+// Panels that need something ready before they show; false: nothing to show.
+const prepare = { photos: () => photoReady || preparePhoto(), spotify: prepareSpotify };
+let turn = 0; // every change of panel; one still being prepared gives way to a newer one
+
 function setPanels(list) {
   const next = pinned && list.includes(pinned) ? [pinned] : list;
   if (next.join() === panels.join()) return;
+  const after = panels.slice(panels.indexOf(current) + 1).find((p) => next.includes(p));
   panels = next;
   $('progress').innerHTML = panels.length > 1 ? panels.map(() => '<span><i></i></span>').join('') : '';
   // Staying on the same panel must not reload it (a photo on screen would jump).
   if (panels.includes(current)) show(current);
-  else go(panels[0]);
+  else go(after || panels[0]);
 }
 
 async function go(id) {
-  if (id === 'photos') {
-    const ok = await (photoReady || preparePhoto());
-    photoReady = null;
-    // A photo that won't load skips its turn instead of showing an empty panel.
-    if (!ok && panels.length > 1) id = panels[(panels.indexOf('photos') + 1) % panels.length];
+  const mine = ++turn;
+  // A panel with nothing to show skips its turn; the clock always has something. A pinned one is prepared too.
+  for (let tries = panels.length; tries > 0 && prepare[id]; tries--) {
+    const ok = await prepare[id]();
+    if (mine !== turn) return;
+    if (id === 'photos') photoReady = null;
+    if (ok) break;
+    id = panels[(panels.indexOf(id) + 1) % panels.length];
   }
   show(id);
 }
 
 function show(id) {
+  turn++;
   current = id;
   if (id === 'mac') startMetrics();
   else stopMetrics();
+  if (id === 'spotify') startSpotify();
+  else stopSpotify();
   for (const p of document.querySelectorAll('.panel')) p.classList.toggle('on', p.id === id);
   document.body.dataset.panel = id;
   const k = panels.indexOf(id);
@@ -359,7 +499,7 @@ function next() {
 }
 
 // ---------- clock ----------
-const tickers = [claudeNotes];
+const tickers = [claudeNotes, songTick];
 
 function tick() {
   const d = new Date();

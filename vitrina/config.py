@@ -16,6 +16,7 @@ class Config:
     github_user: str = ""
     claude: bool = False
     mac: bool = False
+    spotify: bool = False
     city: str = ""
     country: str = ""
     units: str = "celsius"

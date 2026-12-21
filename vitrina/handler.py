@@ -40,6 +40,8 @@ def make_server(
     tls: ssl.SSLContext,
     secret: str,
     get_metrics: Callable[[], dict | None] = lambda: None,
+    get_spotify: Callable[[], dict | None] = lambda: None,
+    get_cover: Callable[[str], tuple[bytes, str] | None] = lambda code: None,
 ) -> ThreadingHTTPServer:
     """HTTPS only, and only for whoever presents the paired key. There is no unencrypted mode."""
     if not secret:
@@ -54,6 +56,7 @@ def make_server(
         if p.is_file() and p.resolve().is_relative_to(root)
     }
     files["/"] = root / "index.html"
+    live = {"/api/metrics": get_metrics, "/api/spotify": get_spotify}
 
     class Handler(BaseHTTPRequestHandler):
         timeout = REQUEST_TIMEOUT
@@ -90,13 +93,22 @@ def make_server(
                 body = json.dumps(state, ensure_ascii=False).encode("utf-8")
                 self._send(200, "application/json; charset=utf-8", body, {"Cache-Control": "no-store"})
                 return
-            if path == "/api/metrics":
-                metrics = get_metrics()  # None: the Mac panel is off
-                if metrics is None:
+            if path in live:
+                data = live[path]()  # None: that panel is off
+                if data is None:
                     self._send(404, "text/plain; charset=utf-8", b"not found")
                     return
-                body = json.dumps(metrics).encode("utf-8")
+                body = json.dumps(data).encode("utf-8")
                 self._send(200, "application/json; charset=utf-8", body, {"Cache-Control": "no-store"})
+                return
+            cover = re.fullmatch(r"/api/spotify/cover/([0-9a-f]{16})", path)
+            if cover:
+                image = get_cover(cover.group(1))
+                if image is None:
+                    self._send(404, "text/plain; charset=utf-8", b"not found")
+                    return
+                body, ctype = image
+                self._send(200, ctype, body)
                 return
             photo = re.fullmatch(r"/api/photo/(\d+)", path)
             if photo:

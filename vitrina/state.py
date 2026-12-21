@@ -51,6 +51,9 @@ def build_state(
     if config.mac and mac:
         _add(state, "mac", lambda: {"name": mac["name"]})
 
+    if config.spotify and store.get("spotify"):  # the song itself goes in /api/spotify
+        _add(state, "spotify", dict)
+
     if photo_count:
         state["panels"].append("photos")
         state["photos"] = [f"/api/photo/{i}" for i in range(photo_count)]

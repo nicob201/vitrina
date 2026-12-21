@@ -9,6 +9,7 @@ full screen, rotating through panels:
 - **GitHub activity**: the contribution squares, your streak and today's count
 - **Claude usage**: current session and weekly limits, with a pace mark (optional)
 - **Mac**: CPU, GPU, memory and network over the last 5 minutes, plus disk and battery (optional)
+- **Spotify**: the song playing on your Mac, with its cover (optional)
 - **Photos** from a folder on your computer
 
 Free and open source. No accounts, no cloud. The phone runs a small vitrina app that only talks to your
@@ -98,6 +99,7 @@ runs when you start it.
 | `github_user` | `""` | Your GitHub username. Empty = no GitHub panel |
 | `claude` | `false` | `true` turns on the Claude usage panel (see below) |
 | `mac` | `false` | `true` turns on the Mac panel (see below) |
+| `spotify` | `false` | `true` turns on the Spotify panel (see below) |
 | `city` | `""` | City for the weather. Empty = no weather |
 | `country` | `""` | Optional two-letter country code to pick the right city, e.g. `"AR"` |
 | `units` | `"celsius"` | `"celsius"` or `"fahrenheit"` |
@@ -146,6 +148,18 @@ Off by default. With `"mac": true`, the server reads how busy the Mac is: CPU, G
 - The Mac keeps the last 5 minutes; the phone asks for them only while the panel is on screen and does all
   the drawing. What reaches the phone is percentages, speeds, disk space, battery and the Mac's name: no
   process or file names.
+
+## The Spotify panel
+
+Off by default. With `"spotify": true`, the phone shows what the Spotify app **on this Mac** is playing: cover,
+title, artist and progress. The panel is only there while music plays; paused or with Spotify closed, it hides.
+
+- The first time, macOS asks whether your terminal may control Spotify. vitrina only reads: it never opens
+  Spotify or touches the music. You can change it in System Settings > Privacy & Security > Automation.
+- The Mac asks Spotify only when the phone asks for data: every 2 seconds with the panel on screen, and a few
+  times a minute otherwise.
+- The Mac downloads the cover from Spotify's servers, once per cover. What reaches the phone is the title, the
+  artist, the times and the cover. Song names are never written to the log.
 
 ## Security
 

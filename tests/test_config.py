@@ -49,6 +49,11 @@ class LoadConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ConfigError, '"mac" must be true or false'):
             load_config(self.path, EXAMPLE)
 
+    def test_spotify_must_be_boolean(self):
+        self.write('{"spotify": "yes"}')
+        with self.assertRaisesRegex(ConfigError, '"spotify" must be true or false'):
+            load_config(self.path, EXAMPLE)
+
     def test_invalid_json_reports_line(self):
         self.write('{\n "port": 80,\n}')
         with self.assertRaisesRegex(ConfigError, "line 3"):

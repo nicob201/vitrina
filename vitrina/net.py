@@ -14,13 +14,25 @@ class _KeepTokenHome(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
 _opener = urllib.request.build_opener(_KeepTokenHome)
+_direct_opener = urllib.request.build_opener(_NoRedirects)
 
 
-def fetch(url: str, headers: dict[str, str] | None = None, timeout: float = 15) -> bytes:
+def fetch(url: str, headers: dict[str, str] | None = None, timeout: float = 15, limit: int | None = None,
+          redirects: bool = True) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "vitrina", **(headers or {})})
-    with _opener.open(request, timeout=timeout) as response:
-        return response.read()
+    with (_opener if redirects else _direct_opener).open(request, timeout=timeout) as response:
+        if limit is None:
+            return response.read()
+        body = response.read(limit + 1)
+        if len(body) > limit:
+            raise ValueError("response too large")
+        return body
 
 
 def fetch_json(url: str, headers: dict[str, str] | None = None):

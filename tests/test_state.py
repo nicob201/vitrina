@@ -82,6 +82,21 @@ class BuildStateTest(unittest.TestCase):
         self.assertNotIn("mac", build_state(store, Config(), "es", "usb", NOW, 0)["panels"])
         self.assertNotIn("mac", build_state(Store(), Config(mac=True), "es", "usb", NOW, 0)["panels"])
 
+    def test_spotify_panel_goes_between_the_mac_and_the_photos(self):
+        store = full_store()
+        store.set("mac", {"name": "x"})
+        store.set("spotify", True)
+        s = build_state(store, Config(github_user="x", claude=True, mac=True, spotify=True), "es", "usb", NOW, 2)
+        self.assertEqual(s["panels"], ["clock", "github", "claude", "mac", "spotify", "photos"])
+        self.assertEqual(s["spotify"], {})
+
+    def test_spotify_panel_needs_the_option_and_a_song(self):
+        store = Store()
+        store.set("spotify", True)
+        self.assertNotIn("spotify", build_state(store, Config(), "es", "usb", NOW, 0)["panels"])
+        store.set("spotify", False)
+        self.assertNotIn("spotify", build_state(store, Config(spotify=True), "es", "usb", NOW, 0)["panels"])
+
     def test_state_is_json_serializable(self):
         json.dumps(build_state(full_store(), FULL, "es", "usb", NOW, 2))
 

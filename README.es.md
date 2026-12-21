@@ -9,6 +9,7 @@ el celu los muestra a pantalla completa, rotando entre paneles:
 - **Actividad en GitHub**: los cuadraditos de contribuciones, tu racha y lo de hoy
 - **Uso de Claude**: sesión actual y límite semanal, con marca de ritmo (opcional)
 - **Mac**: CPU, GPU, memoria y red de los últimos 5 minutos, más disco y batería (opcional)
+- **Spotify**: el tema que suena en tu Mac, con su tapa (opcional)
 - **Fotos** de una carpeta de tu computadora
 
 Gratis y open source. Sin cuentas, sin nube. El celu usa una pequeña app de vitrina que solo habla con tu
@@ -97,6 +98,7 @@ estaba y el celu se prende solo. Nada arranca solo: vitrina corre solo cuando vo
 | `github_user` | `""` | Tu usuario de GitHub. Vacío = sin panel de GitHub |
 | `claude` | `false` | `true` activa el panel de uso de Claude (ver abajo) |
 | `mac` | `false` | `true` activa el panel de la Mac (ver abajo) |
+| `spotify` | `false` | `true` activa el panel de Spotify (ver abajo) |
 | `city` | `""` | Ciudad para el clima. Vacío = sin clima |
 | `country` | `""` | Código de país de dos letras, opcional, para elegir bien la ciudad. Ej.: `"AR"` |
 | `units` | `"celsius"` | `"celsius"` o `"fahrenheit"` |
@@ -147,6 +149,18 @@ cada 5 segundos, y espacio en disco y batería cada media hora.
 - La Mac guarda los últimos 5 minutos; el celu los pide solo con el panel en pantalla y hace todo el
   dibujo. Al celu llegan porcentajes, velocidades, espacio en disco, batería y el nombre de la Mac: ningún
   nombre de proceso ni de archivo.
+
+## El panel de Spotify
+
+Apagado de entrada. Con `"spotify": true`, el celu muestra lo que suena en la app de Spotify **de esta Mac**:
+tapa, título, artista y avance. El panel está solo mientras hay música; en pausa o con Spotify cerrado, se oculta.
+
+- La primera vez, macOS pregunta si tu terminal puede controlar Spotify. vitrina solo lee: nunca abre Spotify ni
+  toca la música. Se cambia en Ajustes del Sistema > Privacidad y seguridad > Automatización.
+- La Mac le pregunta a Spotify solo cuando el celu pide datos: cada 2 segundos con el panel en pantalla, y unas
+  pocas veces por minuto el resto del tiempo.
+- La Mac baja la tapa de los servidores de Spotify, una vez por tapa. Al celu le llegan el título, el artista,
+  los tiempos y la tapa. Los nombres de los temas nunca se escriben en el log.
 
 ## Seguridad
 
