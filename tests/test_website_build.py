@@ -287,7 +287,7 @@ class WebsiteBuildTest(unittest.TestCase):
             self.assertEqual(demo.keys(), real.keys())
             self.assertTrue(0 <= demo["position"] < demo["duration"], demo)
             self.assertTrue((out / "demo" / demo["cover"]).is_file(), demo["cover"])
-        self.assertNotEqual(songs[0]["name"], songs[1]["name"])
+            self.assertEqual((demo["name"], demo["artist"]), ("Radioactive", "Imagine Dragons"))
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_demo_metrics_look_like_the_real_ones(self):

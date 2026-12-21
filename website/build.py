@@ -15,7 +15,7 @@ from pathlib import Path
 
 DEFAULT_SITE_URL = "https://vitrina.nicolasboscasso.workers.dev"
 PHOTOS = ["bariloche.jpg", "estrellas.jpg", "lago-vertical.jpg"]
-COVER = "cover.jpg"  # of the made-up song in demo-shim.js
+COVER = "cover.jpg"  # of the song in demo-shim.js
 SHIM_TAG = '<script src="demo-shim.js"></script>'
 APP_TAG = '<script src="app.js"></script>'
 TEXT_SUFFIXES = {".html", ".js", ".css", ".json", ".svg", ".tsv"}

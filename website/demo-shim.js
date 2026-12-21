@@ -131,19 +131,20 @@
     };
   }
 
-  // The shape of vitrina/spotify.py::Spotify.now, with a made-up song that starts over when it ends.
+  // The shape of vitrina/spotify.py::Spotify.now, with a song that starts over when it ends.
+  // The cover is our own drawing: the real one is copyrighted, and this repo and the site are public.
   let coverReady = null;
   async function demoSong() {
     const cover = 'photos/cover.jpg';
     // The page gives a cover 2 s, plenty at home but not on a slow visit: answer once it's downloaded.
     if (!coverReady) coverReady = Object.assign(new Image(), { src: cover }).decode().catch(() => {});
     await coverReady;
-    const duration = 214;
+    const duration = 187;
     return json({
       playing: true,
       id: 'demo',
-      name: lang === 'en' ? 'Night Light' : 'Luz de noche',
-      artist: lang === 'en' ? 'Sample Band' : 'Banda de ejemplo',
+      name: 'Radioactive',
+      artist: 'Imagine Dragons',
       duration,
       position: (62 + (Date.now() - t0) / 1000) % duration,
       cover,
