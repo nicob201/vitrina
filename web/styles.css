@@ -175,6 +175,25 @@ body[data-panel="claude"] .progress span i { background: var(--claude-mist); }
 .mac-disk { --c: #0aac23; --rgb: 10, 172, 35; }
 .mac-battery { --c: #9887ef; --rgb: 152, 135, 239; }
 
+/* ---------- spotify: lit by the cover ---------- */
+.spotify { padding: 0; overflow: hidden; --soft: rgba(255, 255, 255, .8); --off: rgba(255, 255, 255, .24); }
+/* Dark enough for the text to read at 4.5:1 or better even over an all-white cover. */
+.spotify .glow { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(36px) brightness(.38) saturate(1.25); transform: scale(1.25); }
+.spotify .art { position: absolute; left: var(--pad-x); top: 9vh; width: 74vh; height: 74vh; border-radius: 10px; object-fit: cover; box-shadow: 0 14px 44px rgba(0, 0, 0, .5); }
+.spotify .info { position: absolute; left: calc(var(--pad-x) + 74vh + 4vw); right: var(--pad-x); top: 22vh; bottom: 17vh; display: flex; flex-direction: column; justify-content: flex-end; line-height: 1.2; }
+.spotify.nocover .glow, .spotify.nocover .art { display: none; }
+.spotify.nocover .info { left: var(--pad-x); }
+/* The padding leaves room for descenders, which the clip would cut at this line height. */
+.spotify .title { font-family: var(--display); font-weight: 700; font-size: 28.3vh; line-height: .95; text-wrap: balance; overflow-wrap: anywhere; padding-bottom: .12em; margin-bottom: -.12em; }
+.spotify .title.clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.spotify .artist { margin-top: 2.2vh; font-size: 6.4vh; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spotify .bar { margin-top: 5.5vh; height: 8px; border-radius: 4px; overflow: hidden; background: var(--off); }
+.spotify .fill { width: var(--v, 0%); height: 100%; border-radius: 4px; background: var(--moon); }
+.spotify .times { margin-top: 1.4vh; display: flex; justify-content: space-between; font-size: 3.6vh; font-variant-numeric: tabular-nums; color: var(--soft); }
+body[data-panel="spotify"] .link { color: rgba(255, 255, 255, .8); }
+body[data-panel="spotify"] .progress span { background: rgba(255, 255, 255, .24); }
+body[data-panel="spotify"] .progress span i { background: rgba(255, 255, 255, .8); }
+
 /* ---------- photos ---------- */
 .photo { padding: 0; overflow: hidden; }
 .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
