@@ -56,6 +56,11 @@ class RedirectTest(unittest.TestCase):
         self.assertEqual(fetch(self.url), b"ok")
         self.assertEqual(self.seen, [None])
 
+    def test_redirects_can_be_refused(self):
+        with self.assertRaises(urllib.error.HTTPError):
+            fetch(self.url, redirects=False)
+        self.assertEqual(self.seen, [])
+
 
 class LimitTest(unittest.TestCase):
     def test_limit(self):

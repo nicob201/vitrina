@@ -94,7 +94,8 @@ def download_cover(url: str, fetch=net.fetch) -> tuple[bytes, str] | None:
     parts = urlsplit(url)
     if parts.scheme != "https" or parts.netloc != _COVER_HOST:  # the whole netloc: no port, no user
         return None
-    body = fetch(url, timeout=_COVER_TIMEOUT, limit=_COVER_LIMIT)
+    # A redirect could leave the only server allowed.
+    body = fetch(url, timeout=_COVER_TIMEOUT, limit=_COVER_LIMIT, redirects=False)
     kind = _image_type(body)
     return (body, kind) if kind else None
 

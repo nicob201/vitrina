@@ -73,7 +73,7 @@ class CoverTest(unittest.TestCase):
             with self.subTest(kind=kind):
                 fetch = mock.Mock(return_value=body)
                 self.assertEqual(download_cover(URL, fetch), (body, kind))
-                fetch.assert_called_once_with(URL, timeout=3, limit=5 * 1024 * 1024)
+                fetch.assert_called_once_with(URL, timeout=3, limit=5 * 1024 * 1024, redirects=False)
 
     def test_other_addresses_are_never_asked(self):
         fetch = mock.Mock()
