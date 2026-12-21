@@ -1,11 +1,13 @@
 import io
 import os
+import signal
 import sys
 import tempfile
 import threading
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from vitrina.control import hold_lock, running_pid, start, stop, watch_sleep
 
@@ -121,6 +123,17 @@ class StartStopTest(unittest.TestCase):
         code, _ = self.call(stop, self.folder, timeout=1)
         self.assertEqual(code, 0)
         self.assertIsNone(running_pid(self.folder))
+
+    def test_stop_lets_the_slowest_cleanup_finish(self):
+        # The most main()'s cleanup can take: 11 s for the cable check, 0.5 s to look for adb, 5 s for its last call.
+        now, sent = [0.0], []
+        clock = mock.Mock(monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        with mock.patch("vitrina.control.time", clock), \
+                mock.patch("vitrina.control.running_pid", side_effect=lambda _: 4242 if now[0] < 16.5 else None), \
+                mock.patch("vitrina.control.os.kill", side_effect=lambda pid, sig: sent.append(sig)):
+            code, _ = self.call(stop, self.folder)
+        self.assertEqual(code, 0)
+        self.assertEqual(sent, [signal.SIGTERM])  # never SIGKILL
 
 
 AWAKE = (5, 5)  # (wall-clock seconds, awake seconds) between two looks
