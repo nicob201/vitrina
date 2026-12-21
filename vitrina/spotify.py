@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import subprocess
+import threading
+import time
+from typing import Callable
 from urllib.parse import urlsplit
 
 from . import net
@@ -33,6 +38,10 @@ for (;;) {
 """
 OSASCRIPT = ["/usr/bin/osascript", "-l", "JavaScript", "-e", SCRIPT]
 _NOT_ALLOWED = -1743  # errAEEventNotPermitted
+
+WAIT = 1.0  # seconds a request waits for a new reading
+STALE = 15.0  # older than this, a reading no longer counts
+_TEXT_LIMIT = 300
 
 _COVER_HOST = "i.scdn.co"
 _COVER_TIMEOUT = 3
@@ -98,3 +107,127 @@ def _image_type(body: bytes) -> str | None:
     if body[:4] == b"RIFF" and body[8:12] == b"WEBP":
         return "image/webp"
     return None
+
+
+class Spotify:
+    """What is playing, read only when a request asks. A single thread talks to Spotify, so one that hangs (or a
+    permission nobody answers) holds up that thread and never a request."""
+
+    def __init__(self, ask: Callable[[str], dict | None], download: Callable[[str], tuple[bytes, str] | None],
+                 log: Callable[[str], None], clock: Callable[[], float] = time.monotonic) -> None:
+        self._ask = ask
+        self._download = download
+        self._log = log
+        self._clock = clock
+        # Only the reader's thread touches these.
+        self._failing: set[str] = set()
+        self._track: dict = {}
+        self._art = ""
+        self._image: tuple[bytes, str] | None = None
+        # Shared with the requests, always under the lock.
+        self._changed = threading.Condition()
+        self._wanted = False
+        self._started = 0
+        self._finished = 0
+        self._song: dict | None = None
+        self._read_at = 0.0
+        self._cover: tuple[str, tuple[bytes, str]] | None = None
+
+    def start(self) -> None:
+        threading.Thread(target=self._loop, name="Spotify", daemon=True).start()
+
+    def _loop(self) -> None:
+        while True:
+            with self._changed:
+                self._changed.wait_for(lambda: self._wanted)
+                self._wanted = False
+                self._started += 1
+            self.read()
+            with self._changed:
+                self._finished = self._started
+                self._changed.notify_all()
+
+    def read(self) -> None:
+        """One reading. Only the reader's thread calls it; it never raises."""
+        song, at = None, self._clock()
+        try:
+            song, at = self._playing()
+            self._failing.discard("Spotify")
+        except Exception as e:
+            self._report("Spotify", e)
+        cover = (_code(self._art), self._image) if song and self._image else None
+        with self._changed:
+            self._song, self._read_at, self._cover = song, at, cover
+
+    def _playing(self) -> tuple[dict | None, float]:
+        answer = self._ask("now")
+        at = self._clock()
+        if not _is_playing(answer):
+            return None, at
+        if not answer.get("id") or answer["id"] != self._track.get("id"):
+            answer = self._ask("track")  # the song may have changed since "now": everything comes from this one
+            at = self._clock()
+            if not _is_playing(answer) or not answer.get("name"):
+                return None, at
+            self._load_cover(_text(answer.get("art")))
+            self._track = {
+                "id": _text(answer.get("id")),
+                "name": _text(answer.get("name")),
+                "artist": _text(answer.get("artist")),
+                "duration": (_number(answer.get("duration")) or 0) / 1000 or None,
+                "cover": f"/api/spotify/cover/{_code(self._art)}" if self._image else None,
+            }
+        return dict(self._track, position=_number(answer.get("position")) or 0), at
+
+    def _load_cover(self, art: str) -> None:
+        if art == self._art:
+            return
+        self._art, self._image = art, None
+        if not art:
+            return
+        try:
+            self._image = self._download(art)
+            self._failing.discard("Spotify cover")
+        except Exception as e:
+            self._report("Spotify cover", e)
+
+    def _report(self, what: str, error: Exception) -> None:
+        """Log a failure when it starts, not on every reading."""
+        if what not in self._failing:
+            self._failing.add(what)
+            self._log(f"{what}: {error}")
+
+    def now(self, wait: float = WAIT) -> dict | None:
+        """The song playing, from a reading made after this call if it arrives in time; None if nothing plays."""
+        with self._changed:
+            self._wanted = True
+            self._changed.notify_all()
+            newer = self._started + 1
+            self._changed.wait_for(lambda: self._finished >= newer, wait)
+            elapsed = self._clock() - self._read_at
+            if self._song is None or elapsed > STALE:
+                return None
+            position = self._song["position"] + elapsed
+            duration = self._song["duration"]
+            return dict(self._song, playing=True, position=min(position, duration) if duration else position)
+
+    def cover(self, code: str) -> tuple[bytes, str] | None:
+        with self._changed:
+            return self._cover[1] if self._cover and self._cover[0] == code else None
+
+
+def _is_playing(answer: dict | None) -> bool:
+    return bool(answer) and answer.get("state") == "playing"
+
+
+def _code(art: str) -> str:
+    return hashlib.sha256(art.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def _text(value) -> str:
+    return str(value or "")[:_TEXT_LIMIT]
+
+
+def _number(value) -> float | None:
+    ok = isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
+    return value if ok else None
