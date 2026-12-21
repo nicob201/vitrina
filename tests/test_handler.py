@@ -41,9 +41,11 @@ class HandlerTest(unittest.TestCase):
         self.cert, self.key = make_cert(root / "certs")
         self.tls = tls_context(self.cert, self.key)
         self.metrics = {"interval": 5, "samples": []}
+        self.song = {"playing": False}
         self.server = make_server("127.0.0.1", 0, self.web, get_state,
                                   lambda i: self.photo if i == 0 else None, tls=self.tls, secret=KEY,
-                                  get_metrics=lambda: self.metrics)
+                                  get_metrics=lambda: self.metrics, get_spotify=lambda: self.song,
+                                  get_cover=lambda code: (b"\xff\xd8\xffcover", "image/jpeg") if code == "a" * 16 else None)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def tearDown(self):
@@ -101,6 +103,28 @@ class HandlerTest(unittest.TestCase):
     def test_metrics_needs_the_key_and_a_local_host(self):
         self.assertEqual(self.get("/api/metrics", key=None)[0].status, 401)
         self.assertEqual(self.get("/api/metrics", {"Host": "evil.example"})[0].status, 403)
+
+    def test_spotify(self):
+        resp, body = self.get("/api/spotify")
+        self.assertEqual((resp.status, resp.getheader("Cache-Control"), json.loads(body)),
+                         (200, "no-store", {"playing": False}))
+
+    def test_spotify_turned_off_is_404(self):
+        self.song = None
+        self.assertEqual(self.get("/api/spotify")[0].status, 404)
+
+    def test_cover(self):
+        resp, body = self.get("/api/spotify/cover/" + "a" * 16)
+        self.assertEqual((resp.status, resp.getheader("Content-Type"), body), (200, "image/jpeg", b"\xff\xd8\xffcover"))
+        for old in ("b" * 16, "a" * 15, "a" * 17, "../secret"):
+            with self.subTest(old=old):
+                self.assertEqual(self.get("/api/spotify/cover/" + old)[0].status, 404)
+
+    def test_spotify_needs_the_key_and_a_local_host(self):
+        for path in ("/api/spotify", "/api/spotify/cover/" + "a" * 16):
+            with self.subTest(path=path):
+                self.assertEqual(self.get(path, key=None)[0].status, 401)
+                self.assertEqual(self.get(path, {"Host": "evil.example"})[0].status, 403)
 
     def test_photo(self):
         resp, body = self.get("/api/photo/0")
