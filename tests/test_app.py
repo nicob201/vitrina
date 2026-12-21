@@ -4,6 +4,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import socket
 import ssl
 import subprocess
@@ -23,6 +24,24 @@ from vitrina.pairing import PairingError, save_secret
 from vitrina.photos import PhotoLibrary
 
 REPO = Path(__file__).resolve().parent.parent
+
+# server.py on a test folder, with no real adb and a cleanup slow enough to be interrupted.
+SLOW_CLEANUP = """
+import signal, sys, time
+from pathlib import Path
+from unittest import mock
+sys.path.insert(0, {repo!r})
+from vitrina import app
+
+def release(port, own):
+    print("releasing", flush=True)
+    time.sleep(0.5)
+    print("released", flush=True)
+
+signal.signal(signal.SIGTERM, signal.default_int_handler)
+with mock.patch.multiple(app.adb, daemon_running=lambda: False, ensure_reverse=lambda port: False, release=release):
+    raise SystemExit(app.main([], Path({root!r}), Path({secrets!r})))
+"""
 
 
 class PortTest(unittest.TestCase):
@@ -162,6 +181,48 @@ class PortTest(unittest.TestCase):
         self.assertIn("already running", out)
         self.assert_port_free(port)
 
+    def test_without_its_lock_the_server_stops(self):
+        # Another server took the lock after this one checked that none was running.
+        lock = hold_lock(self.secrets)
+        port = self.free_port()
+        try:
+            with mock.patch("vitrina.app.control.running_pid", return_value=None), \
+                    mock.patch("vitrina.app.signal.signal"), \
+                    mock.patch("vitrina.app.adb.daemon_running", return_value=True), \
+                    mock.patch("vitrina.app.adb.ensure_reverse", return_value=False), \
+                    mock.patch("vitrina.app.adb.release"):
+                code, out = self.run_main(port, wifi=False)
+        finally:
+            lock.close()
+        self.assertEqual(code, 1)
+        self.assertIn("Another vitrina is already running", out)
+        self.assert_port_free(port)
+
+    def test_more_stop_signals_dont_cut_the_cleanup_short(self):
+        (self.root / "config.json").write_text(json.dumps({"port": self.free_port(), "wifi": False}))
+        self.pair_for_tests()
+        script = SLOW_CLEANUP.format(repo=str(REPO), root=str(self.root), secrets=str(self.secrets))
+        server = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True)
+        self.addCleanup(server.stdout.close)
+        self.addCleanup(server.wait)
+        self.addCleanup(server.kill)
+        for _ in range(500):
+            if running_pid(self.secrets) == server.pid or server.poll() is not None:
+                break
+            threading.Event().wait(0.01)
+        self.assertEqual(running_pid(self.secrets), server.pid, "server never took the lock")
+
+        server.send_signal(signal.SIGTERM)
+        for line in server.stdout:
+            if line == "releasing\n":
+                break
+        server.send_signal(signal.SIGTERM)  # a second `vitrina stop`
+        server.send_signal(signal.SIGINT)  # and a Ctrl+C
+        out, _ = server.communicate(timeout=5)
+        self.assertEqual(out, "released\nStopped.\n")
+        self.assertEqual(server.returncode, 0)
+
     def serve_until_long_sleep(self, config, cable=lambda port: False, release=None, adb_running=False, during=None):
         """Run the real server until it holds the lock, then report a long sleep; returns what it did."""
         (self.root / "config.json").write_text(json.dumps(config))
@@ -173,6 +234,7 @@ class PortTest(unittest.TestCase):
                 result["code"] = main([], self.root, self.secrets)
 
         with mock.patch("vitrina.app.control.watch_sleep", side_effect=lambda cb, stop: woke.setdefault("cb", cb)), \
+                mock.patch("vitrina.app.signal.signal"), \
                 mock.patch("vitrina.app.adb.daemon_running", return_value=adb_running), \
                 mock.patch("vitrina.app.adb.ensure_reverse", side_effect=cable), \
                 mock.patch("vitrina.app.adb.release", side_effect=release) as release, \

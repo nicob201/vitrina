@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import errno
+import signal
 import socket
 import sys
 import threading
@@ -131,10 +132,16 @@ def main(argv: list[str] | None = None, root: Path = ROOT, secrets_dir: Path = S
     log("To stop it: vitrina stop")
     lock = control.hold_lock(secrets_dir)  # after the lines above, so `start` can show all of them
     try:
-        server.serve_forever()
+        if lock:
+            server.serve_forever()
+        else:  # without it `stop` couldn't find this server
+            log("Another vitrina is already running. Stopping.")
     except KeyboardInterrupt:  # Ctrl+C, or SIGTERM from `stop` (see server.py)
         pass
     finally:
+        # A second Ctrl+C or `stop` must not cut the cleanup short; `stop` still kills it if it hangs.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         stop.set()
         server.server_close()
         # A cable check still running would start adb's daemon again; its adb calls time out at 5 s each.
@@ -143,7 +150,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT, secrets_dir: Path = S
         if lock:
             lock.close()
         log("Stopped.")
-    return 0
+    return 0 if lock else 1
 
 
 def _answers_on_localhost(port: int) -> bool:
